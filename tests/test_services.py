@@ -122,3 +122,47 @@ def test_service_rejects_foreign_recipe(client: TestClient):
         },
     )
     assert bad.status_code == 400
+
+
+def test_service_kitchen_layout_ownership(client: TestClient):
+    headers_a = _auth_headers(client, "svc-layout-a@laje.com")
+    headers_b = _auth_headers(client, "svc-layout-b@laje.com")
+
+    layout = client.post(
+        "/v1/kitchen-layouts",
+        headers=headers_a,
+        json={"name": "Casa", "stations": []},
+    )
+    assert layout.status_code == 201, layout.text
+    layout_id = layout.json()["id"]
+
+    ok = client.post(
+        "/v1/services",
+        headers=headers_a,
+        json={
+            "name": "Jantar",
+            "service_date": "2026-09-14T19:00:00-03:00",
+            "kitchen_layout_id": layout_id,
+        },
+    )
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["kitchen_layout_id"] == layout_id
+
+    foreign = client.post(
+        "/v1/services",
+        headers=headers_b,
+        json={
+            "name": "Roubo planta",
+            "service_date": "2026-09-14T19:00:00-03:00",
+            "kitchen_layout_id": layout_id,
+        },
+    )
+    assert foreign.status_code == 400
+
+    cleared = client.put(
+        f"/v1/services/{ok.json()['id']}",
+        headers=headers_a,
+        json={"kitchen_layout_id": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["kitchen_layout_id"] is None

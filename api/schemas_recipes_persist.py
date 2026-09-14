@@ -79,6 +79,47 @@ class RecipeIngredientLine(BaseModel):
     notes: str | None = None
 
 
+class RecipeMiseItem(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=200)
+    quantity: float | None = Field(default=None, ge=0)
+    unit: IngredientUnit | None = None
+    notes: str | None = None
+    station_id: str | None = Field(default=None, max_length=120)
+    ready_minutes_before_service: int = Field(default=0, ge=0, le=60 * 24 * 14)
+
+    @field_validator("id", "name")
+    @classmethod
+    def strip_text(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("campo obrigatório")
+        return text
+
+    @field_validator("station_id", mode="before")
+    @classmethod
+    def empty_station_none(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("unit", mode="before")
+    @classmethod
+    def empty_unit_none(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        return value
+
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def empty_quantity_none(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        return value
+
+
 def _normalize_lanes(lanes: list[RecipeLane] | None) -> list[RecipeLane]:
     if not lanes:
         return [RecipeLane(id=MAIN_LANE_ID, name="Principal")]
@@ -125,6 +166,7 @@ class RecipeCreate(BaseModel):
     ingredients: list[RecipeIngredientLine] = Field(default_factory=list, max_length=200)
     lanes: list[RecipeLane] = Field(default_factory=lambda: [RecipeLane(**DEFAULT_LANES[0])])
     steps: list[RecipeStep] = Field(default_factory=list, max_length=200)
+    mise_items: list[RecipeMiseItem] = Field(default_factory=list, max_length=200)
 
     @model_validator(mode="after")
     def normalize_lanes_and_steps(self) -> RecipeCreate:
@@ -147,6 +189,7 @@ class RecipeUpdate(BaseModel):
     ingredients: list[RecipeIngredientLine] | None = Field(default=None, max_length=200)
     lanes: list[RecipeLane] | None = Field(default=None, max_length=40)
     steps: list[RecipeStep] | None = Field(default=None, max_length=200)
+    mise_items: list[RecipeMiseItem] | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def normalize_lanes_and_steps(self) -> RecipeUpdate:
@@ -180,6 +223,7 @@ class RecipeRead(BaseModel):
     ingredients: list[RecipeIngredientLine] = Field(default_factory=list)
     lanes: list[RecipeLane] = Field(default_factory=lambda: [RecipeLane(**DEFAULT_LANES[0])])
     steps: list[RecipeStep] = Field(default_factory=list)
+    mise_items: list[RecipeMiseItem] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -204,6 +248,13 @@ class RecipeRead(BaseModel):
     def default_lanes(cls, value: object) -> object:
         if value is None or value == []:
             return list(DEFAULT_LANES)
+        return value
+
+    @field_validator("mise_items", mode="before")
+    @classmethod
+    def default_mise_items(cls, value: object) -> object:
+        if value is None:
+            return []
         return value
 
     @model_validator(mode="after")

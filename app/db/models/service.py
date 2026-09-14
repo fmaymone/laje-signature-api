@@ -44,6 +44,12 @@ class Service(Base):
         nullable=False,
         default=lambda: [],
     )
+    kitchen_layout_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("kitchen_layouts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

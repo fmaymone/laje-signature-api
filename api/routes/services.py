@@ -16,7 +16,7 @@ from api.schemas_services import (
     ServiceRead,
     ServiceUpdate,
 )
-from app.db.models import Recipe, Service, User
+from app.db.models import KitchenLayout, Recipe, Service, User
 from app.db.session import get_db
 
 router = APIRouter(prefix="/v1/services", tags=["services"])
@@ -44,6 +44,22 @@ def _normalize_recipe_ids(
     return result
 
 
+def _validate_kitchen_layout(
+    db: Session,
+    layout_id: uuid.UUID | None,
+    user: User,
+) -> uuid.UUID | None:
+    if layout_id is None:
+        return None
+    layout = db.get(KitchenLayout, layout_id)
+    if not layout or layout.owner_id != user.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Planta da cozinha não encontrada ou não pertence a você.",
+        )
+    return layout_id
+
+
 def _to_read(row: Service) -> ServiceRead:
     recipe_ids: list[uuid.UUID] = []
     for raw in row.recipe_ids or []:
@@ -58,6 +74,7 @@ def _to_read(row: Service) -> ServiceRead:
         owner_id=row.owner_id,
         service_date=row.service_date,
         recipe_ids=recipe_ids,
+        kitchen_layout_id=row.kitchen_layout_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -78,12 +95,14 @@ def create_service(
     user: User = Depends(get_current_user),
 ) -> ServiceRead:
     recipe_ids = _normalize_recipe_ids(payload.recipe_ids, db, user)
+    kitchen_layout_id = _validate_kitchen_layout(db, payload.kitchen_layout_id, user)
     service = Service(
         name=payload.name.strip() or "Serviço",
         notes=payload.notes,
         owner_id=user.id,
         service_date=payload.service_date,
         recipe_ids=recipe_ids,
+        kitchen_layout_id=kitchen_layout_id,
     )
     db.add(service)
     db.commit()
@@ -139,6 +158,8 @@ def update_service(
     if "recipe_ids" in data and data["recipe_ids"] is not None:
         service.recipe_ids = _normalize_recipe_ids(data["recipe_ids"], db, user)
         flag_modified(service, "recipe_ids")
+    if "kitchen_layout_id" in data:
+        service.kitchen_layout_id = _validate_kitchen_layout(db, data["kitchen_layout_id"], user)
 
     db.add(service)
     db.commit()

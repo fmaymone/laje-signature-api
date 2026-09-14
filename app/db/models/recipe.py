@@ -66,6 +66,12 @@ class Recipe(Base):
         nullable=False,
         default=lambda: [],
     )
+    # [{ id, name, quantity?, unit?, notes?, station_id?, ready_minutes_before_service }]
+    mise_items: Mapped[list[dict[str, Any]]] = mapped_column(
+        _json_type(),
+        nullable=False,
+        default=lambda: [],
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

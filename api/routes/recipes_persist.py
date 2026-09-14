@@ -31,6 +31,10 @@ def _dump_lanes(lanes) -> list[dict]:
     return [lane.model_dump() for lane in lanes]
 
 
+def _dump_mise_items(items) -> list[dict]:
+    return [item.model_dump(mode="json") for item in items]
+
+
 def _dump_ingredients(lines) -> list[dict]:
     return [line.model_dump(mode="json") for line in lines]
 
@@ -114,6 +118,7 @@ def create_recipe(
         ingredients=ingredients,
         lanes=_dump_lanes(payload.lanes),
         steps=_dump_steps(payload.steps),
+        mise_items=_dump_mise_items(payload.mise_items),
     )
     db.add(recipe)
     db.commit()
@@ -176,6 +181,9 @@ def update_recipe(
     if "steps" in data and data["steps"] is not None:
         recipe.steps = data["steps"]
         flag_modified(recipe, "steps")
+    if "mise_items" in data and data["mise_items"] is not None:
+        recipe.mise_items = _dump_mise_items(payload.mise_items or [])
+        flag_modified(recipe, "mise_items")
 
     db.add(recipe)
     db.commit()

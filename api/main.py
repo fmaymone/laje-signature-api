@@ -25,6 +25,7 @@ from api.routes import (  # noqa: E402
     compose_graphs,
     health,
     ingredients,
+    kitchen_layouts,
     library,
     recipes,
     recipes_import,
@@ -104,6 +105,7 @@ app.include_router(recipes.router)
 app.include_router(recipes_import.router)
 app.include_router(recipes_persist.router)
 app.include_router(ingredients.router)
+app.include_router(kitchen_layouts.router)
 app.include_router(services.router)
 app.include_router(users.router)
 

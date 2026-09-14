@@ -241,3 +241,61 @@ def test_recipe_parallel_lanes(client: TestClient):
     updated_body = updated.json()
     assert updated_body["steps"][0]["lane_id"] == "main"
     assert any(lane["id"] == "grill" for lane in updated_body["lanes"])
+
+
+def test_recipe_mise_items(client: TestClient):
+    headers = _auth_headers(client, "mise@laje.com")
+
+    create = client.post(
+        "/v1/recipes",
+        headers=headers,
+        json={
+            "title": "Camarão na brasa",
+            "block_ids": ["camarao_branco"],
+            "steps": [],
+            "mise_items": [
+                {
+                    "id": "m1",
+                    "name": "Camarão limpo e temperado",
+                    "quantity": 24,
+                    "unit": "un",
+                    "station_id": "s-cold",
+                    "notes": "GN 1/3, 4°C",
+                    "ready_minutes_before_service": 30,
+                },
+                {
+                    "id": "m2",
+                    "name": "Aioli de alho-negro",
+                    "station_id": "",
+                },
+            ],
+        },
+    )
+    assert create.status_code == 201, create.text
+    body = create.json()
+    assert len(body["mise_items"]) == 2
+    assert body["mise_items"][0]["name"] == "Camarão limpo e temperado"
+    assert body["mise_items"][0]["station_id"] == "s-cold"
+    assert body["mise_items"][0]["ready_minutes_before_service"] == 30
+    assert body["mise_items"][1]["station_id"] is None
+    assert body["mise_items"][1]["quantity"] is None
+
+    updated = client.put(
+        f"/v1/recipes/{body['id']}",
+        headers=headers,
+        json={
+            "mise_items": [
+                {
+                    "id": "m1",
+                    "name": "Camarão limpo",
+                    "quantity": 20,
+                    "unit": "un",
+                    "station_id": "s-bench-1",
+                    "ready_minutes_before_service": 15,
+                }
+            ]
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert len(updated.json()["mise_items"]) == 1
+    assert updated.json()["mise_items"][0]["station_id"] == "s-bench-1"

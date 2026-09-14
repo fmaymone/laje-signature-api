@@ -28,6 +28,7 @@ class ServiceCreate(BaseModel):
     notes: str | None = None
     service_date: datetime
     recipe_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    kitchen_layout_id: uuid.UUID | None = None
 
     @field_validator("service_date", mode="before")
     @classmethod
@@ -40,6 +41,7 @@ class ServiceUpdate(BaseModel):
     notes: str | None = None
     service_date: datetime | None = None
     recipe_ids: list[uuid.UUID] | None = Field(default=None, max_length=100)
+    kitchen_layout_id: uuid.UUID | None = None
 
     @field_validator("service_date", mode="before")
     @classmethod
@@ -54,6 +56,7 @@ class ServiceRead(BaseModel):
     owner_id: uuid.UUID | None = None
     service_date: datetime
     recipe_ids: list[uuid.UUID] = Field(default_factory=list)
+    kitchen_layout_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
 
