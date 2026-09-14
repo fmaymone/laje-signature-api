@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: laje
       POSTGRES_DB: laje_signature
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - laje_pg_data:/var/lib/postgresql/data
     healthcheck:

@@ -60,8 +60,9 @@ uv run uvicorn api.main:app --reload --port 8000
 - Recomendado: Postgres via Docker:
 
 ```bash
-docker compose up -d
-# DATABASE_URL=postgresql+psycopg://laje:laje@localhost:5432/laje_signature
+docker-compose up -d
+# DATABASE_URL=postgresql+psycopg://laje:laje@localhost:5433/laje_signature
+# (host 5433 evita conflito com Postgres local na 5432)
 uv run alembic upgrade head
 ```
 
