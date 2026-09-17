@@ -88,6 +88,7 @@ def test_service_crud(client: TestClient):
     assert "2026-08-15" in body["service_date"]
     assert "19:30" in body["service_date"] or "22:30" in body["service_date"]
     assert body["recipe_ids"] == [recipe_id]
+    assert body["completed_steps"] == []
 
     listed = client.get("/v1/services", headers=headers)
     assert listed.status_code == 200
@@ -166,3 +167,136 @@ def test_service_kitchen_layout_ownership(client: TestClient):
     )
     assert cleared.status_code == 200
     assert cleared.json()["kitchen_layout_id"] is None
+
+
+def _create_recipe_with_step(client: TestClient, headers: dict[str, str], title: str = "Prato") -> tuple[str, str]:
+    response = client.post(
+        "/v1/recipes",
+        headers=headers,
+        json={
+            "title": title,
+            "block_ids": ["camarao_branco"],
+            "steps": [
+                {
+                    "id": "s1",
+                    "process": "MEP",
+                    "time_before_service_minutes": 60,
+                    "duration_minutes": 20,
+                    "lane_id": "main",
+                }
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"], "s1"
+
+
+def test_service_completed_steps_are_per_service(client: TestClient):
+    headers = _auth_headers(client, "svc-steps@laje.com")
+    recipe_a, step_a = _create_recipe_with_step(client, headers, "A")
+    recipe_b, step_b = _create_recipe_with_step(client, headers, "B")
+    key_a = f"{recipe_a}:{step_a}"
+    key_b = f"{recipe_b}:{step_b}"
+
+    created = client.post(
+        "/v1/services",
+        headers=headers,
+        json={
+            "name": "Jantar",
+            "service_date": "2026-09-18T19:00:00-03:00",
+            "recipe_ids": [recipe_a, recipe_b],
+            "completed_steps": [key_a, "nao-e-chave", f"{recipe_a}:"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["completed_steps"] == [key_a]
+    service_id = created.json()["id"]
+
+    marked = client.put(
+        f"/v1/services/{service_id}",
+        headers=headers,
+        json={"completed_steps": [key_a, key_b]},
+    )
+    assert marked.status_code == 200
+    assert marked.json()["completed_steps"] == [key_a, key_b]
+
+    pruned = client.put(
+        f"/v1/services/{service_id}",
+        headers=headers,
+        json={"recipe_ids": [recipe_a]},
+    )
+    assert pruned.status_code == 200
+    assert pruned.json()["recipe_ids"] == [recipe_a]
+    assert pruned.json()["completed_steps"] == [key_a]
+
+
+def test_duplicate_service_resets_completed_steps(client: TestClient):
+    headers = _auth_headers(client, "svc-dup@laje.com")
+    recipe_id, step_id = _create_recipe_with_step(client, headers, "Raviolli")
+    key = f"{recipe_id}:{step_id}"
+
+    layout = client.post(
+        "/v1/kitchen-layouts",
+        headers=headers,
+        json={"name": "Laje", "stations": []},
+    )
+    assert layout.status_code == 201, layout.text
+    layout_id = layout.json()["id"]
+
+    source = client.post(
+        "/v1/services",
+        headers=headers,
+        json={
+            "name": "S07E01 - Carol",
+            "notes": "12 capas",
+            "service_date": "2026-09-18T19:00:00-03:00",
+            "recipe_ids": [recipe_id],
+            "kitchen_layout_id": layout_id,
+            "completed_steps": [key],
+        },
+    )
+    assert source.status_code == 201, source.text
+    source_id = source.json()["id"]
+
+    copied = client.post(f"/v1/services/{source_id}/duplicate", headers=headers)
+    assert copied.status_code == 201, copied.text
+    body = copied.json()
+    assert body["id"] != source_id
+    assert body["name"] == "S07E01 - Carol (cópia)"
+    assert body["notes"] == "12 capas"
+    assert body["recipe_ids"] == [recipe_id]
+    assert body["kitchen_layout_id"] == layout_id
+    assert body["completed_steps"] == []
+    assert "2026-09-18" in body["service_date"]
+
+    listed = client.get("/v1/services", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 2
+
+    again = client.post(f"/v1/services/{body['id']}/duplicate", headers=headers)
+    assert again.status_code == 201
+    assert again.json()["name"] == "S07E01 - Carol (cópia)"
+
+
+def test_duplicate_service_rejects_foreign(client: TestClient):
+    headers_a = _auth_headers(client, "svc-dup-a@laje.com")
+    headers_b = _auth_headers(client, "svc-dup-b@laje.com")
+    recipe_id = _create_recipe(client, headers_a)
+
+    source = client.post(
+        "/v1/services",
+        headers=headers_a,
+        json={
+            "name": "Privado",
+            "service_date": "2026-09-18T19:00:00-03:00",
+            "recipe_ids": [recipe_id],
+        },
+    )
+    assert source.status_code == 201, source.text
+
+    stolen = client.post(
+        f"/v1/services/{source.json()['id']}/duplicate",
+        headers=headers_b,
+    )
+    assert stolen.status_code == 404
+

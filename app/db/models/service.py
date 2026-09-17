@@ -44,6 +44,12 @@ class Service(Base):
         nullable=False,
         default=lambda: [],
     )
+    # ["{recipe_id}:{step_id}", ...] — checklist deste serviço, não da receita
+    completed_steps: Mapped[list[str]] = mapped_column(
+        _json_type(),
+        nullable=False,
+        default=lambda: [],
+    )
     kitchen_layout_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("kitchen_layouts.id", ondelete="SET NULL"),

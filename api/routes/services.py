@@ -60,6 +60,69 @@ def _validate_kitchen_layout(
     return layout_id
 
 
+def _normalize_completed_steps(
+    keys: list[str] | None,
+    recipe_ids: list[str],
+) -> list[str]:
+    allowed = set(recipe_ids)
+    seen: set[str] = set()
+    result: list[str] = []
+    for raw in keys or []:
+        key = str(raw).strip()
+        if not key or key in seen or len(key) > 200:
+            continue
+        recipe_part, sep, step_part = key.partition(":")
+        if not sep or not recipe_part or not step_part.strip():
+            continue
+        if recipe_part not in allowed:
+            continue
+        seen.add(key)
+        result.append(key)
+    return result
+
+
+def _copy_name(name: str) -> str:
+    base = (name or "").strip() or "Serviço"
+    suffix = " (cópia)"
+    if base.endswith(suffix):
+        copied = base
+    else:
+        copied = f"{base}{suffix}"
+    return copied[:200]
+
+
+def _copy_recipe_ids(recipe_ids: list[str], db: Session, user: User) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for raw in recipe_ids or []:
+        key = str(raw)
+        if key in seen:
+            continue
+        try:
+            recipe_id = uuid.UUID(key)
+        except ValueError:
+            continue
+        recipe = db.get(Recipe, recipe_id)
+        if not recipe or recipe.owner_id != user.id:
+            continue
+        seen.add(key)
+        result.append(key)
+    return result
+
+
+def _copy_kitchen_layout(
+    layout_id: uuid.UUID | None,
+    db: Session,
+    user: User,
+) -> uuid.UUID | None:
+    if layout_id is None:
+        return None
+    layout = db.get(KitchenLayout, layout_id)
+    if not layout or layout.owner_id != user.id:
+        return None
+    return layout_id
+
+
 def _to_read(row: Service) -> ServiceRead:
     recipe_ids: list[uuid.UUID] = []
     for raw in row.recipe_ids or []:
@@ -75,6 +138,7 @@ def _to_read(row: Service) -> ServiceRead:
         service_date=row.service_date,
         recipe_ids=recipe_ids,
         kitchen_layout_id=row.kitchen_layout_id,
+        completed_steps=list(row.completed_steps or []),
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -103,6 +167,7 @@ def create_service(
         service_date=payload.service_date,
         recipe_ids=recipe_ids,
         kitchen_layout_id=kitchen_layout_id,
+        completed_steps=_normalize_completed_steps(payload.completed_steps, recipe_ids),
     )
     db.add(service)
     db.commit()
@@ -161,6 +226,34 @@ def update_service(
     if "kitchen_layout_id" in data:
         service.kitchen_layout_id = _validate_kitchen_layout(db, data["kitchen_layout_id"], user)
 
+    next_completed = data["completed_steps"] if "completed_steps" in data else service.completed_steps
+    pruned = _normalize_completed_steps(next_completed, service.recipe_ids or [])
+    if pruned != list(service.completed_steps or []):
+        service.completed_steps = pruned
+        flag_modified(service, "completed_steps")
+
+    db.add(service)
+    db.commit()
+    db.refresh(service)
+    return _to_read(service)
+
+
+@router.post("/{service_id}/duplicate", response_model=ServiceRead, status_code=status.HTTP_201_CREATED)
+def duplicate_service(
+    service_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ServiceRead:
+    source = _get_owned_service(db, service_id, user)
+    service = Service(
+        name=_copy_name(source.name),
+        notes=source.notes,
+        owner_id=user.id,
+        service_date=source.service_date,
+        recipe_ids=_copy_recipe_ids(source.recipe_ids or [], db, user),
+        kitchen_layout_id=_copy_kitchen_layout(source.kitchen_layout_id, db, user),
+        completed_steps=[],
+    )
     db.add(service)
     db.commit()
     db.refresh(service)
