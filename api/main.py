@@ -18,6 +18,7 @@ load_dotenv(_ROOT / ".env")
 load_dotenv(_ROOT.parent / ".env")
 
 from api.routes import (  # noqa: E402
+    admin_restore,
     auth,
     block_links,
     blocks,
@@ -108,6 +109,7 @@ app.include_router(ingredients.router)
 app.include_router(kitchen_layouts.router)
 app.include_router(services.router)
 app.include_router(users.router)
+app.include_router(admin_restore.router)
 
 
 @app.get("/")

@@ -1,4 +1,19 @@
 # Render Blueprint — https://render.com/docs/blueprint-spec
+databases:
+  - name: laje-signature-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: laje_signature_db_6ngx
+    user: laje_signature_db_6ngx_user
+    ipAllowList:
+      - source: 216.24.60.108/32
+        description: render-mcp-1
+      - source: 216.24.60.109/32
+        description: render-mcp-2
+      - source: 216.24.60.110/32
+        description: render-mcp-3
+
 services:
   - type: web
     name: laje-signature-api
@@ -7,14 +22,10 @@ services:
     region: oregon
     branch: main
     buildCommand: pip install -r requirements.txt
-    startCommand: alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.8"
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: OPENAI_MODEL
-        value: gpt-5.4
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: laje-signature-db
+          property: connectionString
